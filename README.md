@@ -2,19 +2,22 @@
 
 An offline-first Android utility application derived from the client-side tools in Yash Sikdar's portfolio. The application uses React, TypeScript, Vite, Tailwind CSS, Capacitor, and a generated native Android project.
 
-This repository is currently a foundation build, not a Play-ready release.
+**[Download the latest Android tester APK](https://github.com/yash244466666/ruma-tools/releases/latest/download/app-debug.apk)** · [GitHub release notes](https://github.com/yash244466666/ruma-tools/releases/latest)
+
+## Tool Atlas for testers
+
+Android 1.2.1 offers **68 tools in seven categories**. Open **Sensors → Photo Measure** to mark a known scale and an outline on a photo. For live measurement on an ARCore-compatible phone, open **Sensors → Live AR Measure**. Mark the base, choose **Measure height**, then aim at the top and use the centered **Mark height** button. Both tools support mm, cm, m, in, ft and yd for dimensions and show area and volume in the corresponding units.
+
+**Sharing & utility → Internet Speed Meter** shows current Android network traffic. Select **Start speed test** to measure download and upload speeds with Cloudflare. [Browse the web preview](https://yash244466666.github.io/ruma-tools/) · [Tester roadmap in Bengali](docs/TOOL_ROADMAP_BN.md)
+
+The APK installs as `dev.ruma.tools.debug`. Each GitHub-hosted build uses a debug signing key. If Android reports a signature conflict, save any notes or other data you want to keep before uninstalling the previous tester build.
 
 ## Delivery branches and CI/CD
 
 - `main` is the default **release** branch; `dev` is the **integration** branch. Feature work branches from `dev` and targets `dev`; releases promote `dev` to `main`.
-- GitHub Actions runs the full web and Android gate on both branches using GitHub-hosted runners. Every run uploads the debug APK, internal APK, and unsigned release AAB as build artifacts; each branch push also publishes a debug APK pre-release for testers.
+- GitHub Actions runs web and Android checks on both branches. After both pass on a code push, `dev` publishes a pre-release and `main` publishes the tester APK as **Latest** in GitHub Releases. The Android job also uploads the debug APK, internal APK and unsigned release AAB as workflow artifacts.
 - A Pages workflow publishes the Vite web harness: `main` at the site root and `dev` under `/dev/`.
 - Nothing deploys to Google Play. The release AAB is intentionally unsigned and no signing or Play credentials are stored in this repository.
-- Preview: <https://yash244466666.github.io/ruma-tools/> (and `/dev/`).
-
-## Tool Atlas tester build
-
-The GitHub debug APK and Pages preview offer 65 tools in seven categories, including 27 preview utilities. Android hardware readings and the system folder picker run in the APK. The Bengali scope lists the nine repairs, new utilities and deferred ideas. [Tester roadmap](docs/TOOL_ROADMAP_BN.md)
 
 ## Implemented foundation
 
@@ -106,7 +109,7 @@ pnpm android:test:connected
 - No account, ads, analytics, cloud sync, or automatic crash upload exists in version 1.
 - The app name, application ID, local origin, icons, splash, and Play identity are provisional.
 - Never commit signing keys, passwords, Play credentials, private data, or real user fixtures.
-- Do not publish the current foundation artifact.
+- Google Play publication requires separate device certification and signing approval.
 
 Read [AGENT.md](AGENT.md) before making changes. It contains the complete repository operating rules.
 

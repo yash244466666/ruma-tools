@@ -13,10 +13,10 @@ name: CI
 # - Every pull request runs the full gate, including docs-only changes, so
 #   required checks can be enabled without a skipped-check deadlock. Pushes
 #   skip prose-only commits, so a documentation update does not publish a
-#   redundant debug pre-release.
+#   redundant debug build.
 # - The Android job uploads the debug APK, internal APK, and unsigned release
 #   AAB as build artifacts. On a branch push, `debug-release` also publishes the
-#   debug APK as a pre-release for testers. The AAB remains intentionally
+#   dev APK as a pre-release and the promoted main APK as GitHub Latest. The AAB remains intentionally
 #   unsigned until signing/key custody is approved; nothing here deploys to
 #   Google Play.
 
@@ -113,7 +113,7 @@ jobs:
 
   debug-release:
     if: github.event_name == 'push'
-    needs: android-debug
+    needs: [web-quality, android-debug]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,15 +122,19 @@ jobs:
         with:
           name: debug-apk-${{ github.run_id }}
           path: artifact
-      - name: Publish the debug APK as a pre-release
+      - name: Publish the tested APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="debug-${GITHUB_REF_NAME}-${GITHUB_RUN_NUMBER}"
+          visibility=--prerelease
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            visibility=--latest
+          fi
           gh release create "$TAG" \
             -R "$GITHUB_REPOSITORY" \
             "artifact/app-debug.apk" \
-            --prerelease \
+            "$visibility" \
             --target "$GITHUB_SHA" \
-            --title "Debug build ${GITHUB_REF_NAME} #${GITHUB_RUN_NUMBER}" \
-            --notes "Automated debug build from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA}\`. Debug-signed, package \`dev.ruma.tools.debug\`. Test-only; not a production candidate and not Play-signed."
+            --title "Ruma Tools for Android · ${GITHUB_REF_NAME} tester APK #${GITHUB_RUN_NUMBER}" \
+            --notes "Download app-debug.apk under Assets. Web and Android checks passed for \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA}\`. This tester APK uses debug signing and installs as \`dev.ruma.tools.debug\`. If Android reports a signature conflict, save your app data before uninstalling the previous tester build."
