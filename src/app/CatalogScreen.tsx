@@ -1,3 +1,4 @@
+import { toolNetworkLabel } from "@/tools/types"
 import { ChevronRight, CloudOff, Heart, History, Search, Trash2, Wifi, X } from "lucide-react"
 import { useRef } from "react"
 import { AtlasHeader } from "@/app/AtlasHeader"
@@ -54,8 +55,7 @@ function ToolRow({
           {tool.label}
         </a>
         <span className="atlas-tool-status">
-          <StatusIcon aria-hidden="true" size={14} />{" "}
-          {tool.network ? "Network · Frankfurter" : "Works offline"}
+          <StatusIcon aria-hidden="true" size={14} /> {toolNetworkLabel(tool)}
           {tool.status === "experimental" && " · Preview"}
         </span>
       </div>

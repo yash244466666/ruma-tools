@@ -24,9 +24,15 @@ export interface ToolDefinition {
   icon: LucideIcon
   status: ToolStatus
   risk: ToolRisk
+  networkProvider?: string
   network: boolean
   persistent: boolean
   component?: LazyExoticComponent<ComponentType>
+}
+
+export function toolNetworkLabel(tool: ToolDefinition) {
+  if (!tool.network) return "Works offline"
+  return tool.networkProvider ? `Network · ${tool.networkProvider}` : "Network"
 }
 
 export interface ToolCategory {

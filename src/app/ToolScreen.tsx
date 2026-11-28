@@ -1,3 +1,4 @@
+import { toolNetworkLabel } from "@/tools/types"
 import { CircleSlash, CloudOff, Construction, Heart, Home, Wifi } from "lucide-react"
 import { Suspense, useEffect } from "react"
 import { AtlasHeader } from "@/app/AtlasHeader"
@@ -72,8 +73,7 @@ export function ToolScreen({
         }
       >
         <p className="atlas-tool-meta">
-          <StatusIcon aria-hidden="true" size={15} />{" "}
-          {tool.network ? "Network · Frankfurter" : "Works offline"}{" "}
+          <StatusIcon aria-hidden="true" size={15} /> {toolNetworkLabel(tool)}{" "}
           <span>· {tool.status === "experimental" ? "Tester preview" : tool.risk + " risk"}</span>
         </p>
       </AtlasHeader>

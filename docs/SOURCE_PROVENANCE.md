@@ -8,6 +8,10 @@ The Android repository is a separate codebase. The upstream path is recorded for
 
 The mapping below is repository-wide, not scoped to the enabled set: it covers every migrated tool source directory, including the 70 tools cut from the public version-1 scope by ADR 0023 (2026-09-15). A cut tool keeps its source directory, pure logic, and this provenance record in-tree — reinstating it is a registry-manifest edit under a superseding ADR rather than a re-implementation — so its upstream mapping must stay accurate and complete.
 
+## Internet Speed Meter tester restoration
+
+The meter UI, traffic calculations, Cloudflare test and native diagnostics originate from this repository's commit `cb8a9091cdf0cc7121316fb6b586ac8103eb1b94` on PR #247. They were adapted to the Tool Atlas tester catalog and current Android package. ADR 0034 records the provider, sampling and data boundaries.
+
 ## Foundation mapping
 
 | Android artifact                          | Upstream reference                                                                        | Treatment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
