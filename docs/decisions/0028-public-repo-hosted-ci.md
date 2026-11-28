@@ -37,7 +37,7 @@ Those constraints are now reversed by the owner, but the security consequence is
 ### CD and deployment
 
 - The Android job uploads the **debug APK**, **internal APK**, and **unsigned release AAB** as 14-day build artifacts for every branch run.
-- On a push to `main` or `dev`, a `debug-release` job publishes the debug APK as a **pre-release** (`debug-<branch>-<run>`) for testers. It is debug-signed and installs as `dev.ruma.tools.debug`; it is not a production candidate.
+- Amended 2026-11-29 after the owner reported that GitHub Latest still showed an older build. After both web and Android checks pass, the `debug-release` job publishes a code push to `dev` as a pre-release and the promoted `main` APK as GitHub **Latest**. Both use tags of the form `debug-<branch>-<run>` and install as `dev.ruma.tools.debug`.
 - A Pages workflow publishes the Vite web harness for both branches: `main` at the site root and `dev` under `/dev/`. This is a browser preview, not the Android product.
 - **No Google Play deployment is configured.** The release AAB remains intentionally unsigned, and no upload keystore, Play service account, or Play credentials exist in the repository. Play deployment stays behind the product-owner release gates (#27–#41) and requires explicit authorization plus key custody.
 
@@ -45,7 +45,7 @@ Those constraints are now reversed by the owner, but the security consequence is
 
 - No Actions secrets or variables existed at the visibility change; a tracked-secret scan found none.
 - The self-hosted runner was removed from the repository and its local process stopped before the repository became public.
-- Hosted runners carry only the repository-scoped `GITHUB_TOKEN`; the release job receives `contents: write` only for creating pre-releases, and the Pages job receives `pages: write` and `id-token: write` only for deployment.
+- Hosted runners carry only the repository-scoped `GITHUB_TOKEN`. The release job receives `contents: write` for publishing tester APKs, and the Pages job receives `pages: write` and `id-token: write` for deployment.
 - Fork pull requests remain subject to GitHub's first-time-contributor approval default. No `pull_request_target` workflow exists.
 
 ## Alternatives considered
@@ -61,7 +61,7 @@ Those constraints are now reversed by the owner, but the security consequence is
 1. **Public surface** — source, history, issues, workflow logs, and release assets are public. No secrets are tracked, but local paths and internal planning text in historical documents are now visible. Keep future commits free of private data.
 2. **Cost** — standard GitHub-hosted runners are free for public repositories. If usage later exceeds the hosted allowance or a larger runner is required, revisit; do not reintroduce a self-hosted runner on this public repository.
 3. **Branch protection** — the plan limitation recorded in issue #129 no longer applies. Protection/rulesets are **not enabled yet** because the hosted workflow must first exist on `main` and be green; enabling required checks while `main` still references the retired self-hosted runner would lock the branch.
-4. **Release noise** — every push to `main` or `dev` creates a pre-release. These are intentionally test-only and can be pruned; they do not imply a production release.
+4. **Release visibility** — the repository sidebar and the permanent Latest download link lead to the promoted main APK. Development builds are listed under pre-releases.
 5. **Pages** — the preview reflects both branches but is not an Android artifact and does not prove WebView behavior. It must not be presented as the app release.
 6. **Open pull requests** — the two open PRs predate this change and their branches still carry the self-hosted workflow. Their recorded CI evidence remains valid, but a new push requires rebasing onto the hosted workflow before checks can run.
 
