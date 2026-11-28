@@ -341,6 +341,7 @@ export const tools: readonly ToolDefinition[] = [
     status: "enabled",
     risk: "medium",
     network: true,
+    networkProvider: "Frankfurter",
     persistent: true,
     component: lazy(() => import("@/tools/currency-converter/CurrencyConverter")),
   },

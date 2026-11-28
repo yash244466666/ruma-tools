@@ -95,6 +95,7 @@ const testerScope = new Set([
   "magnifier",
   "photo-measure",
   "live-ar-measure",
+  "internet-speed-meter",
 ])
 
 /** @typedef {{ id: string, status: "PASS"|"FAIL"|"PENDING_PHYSICAL"|"INFO", detail: string }} Check */

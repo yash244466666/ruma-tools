@@ -28,6 +28,7 @@ import {
   Users,
   Zap,
   ZoomIn,
+  Activity,
 } from "lucide-react"
 import type { ToolDefinition } from "./types"
 export const previewBuild =
@@ -35,6 +36,21 @@ export const previewBuild =
 export function previewCatalog(): (ToolDefinition & { group: string })[] {
   if (!previewBuild) return []
   return [
+    {
+      group: "sharing-utility",
+      id: "internet-speed-meter",
+      label: "Internet Speed Meter",
+      description: "See live Android traffic, then test download speed, upload speed and latency.",
+      icon: Activity,
+      category: "core",
+      tags: ["network", "internet", "speed test", "wifi", "bandwidth", "Mbps", "traffic"],
+      status: "experimental",
+      risk: "medium",
+      network: true,
+      networkProvider: "Cloudflare",
+      persistent: false,
+      component: lazy(() => import("./internet-speed-meter/InternetSpeedMeter")),
+    },
     {
       group: "money-math",
       id: "appliance-cost",

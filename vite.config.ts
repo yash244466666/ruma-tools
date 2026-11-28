@@ -218,8 +218,25 @@ function previewArchiveAssets(): Plugin {
   }
 }
 
+const previewSpeedTestOrigin: Plugin = {
+  name: "preview-speed-test-origin",
+  apply: (_config, env) => ["tool-preview", "development"].includes(env.mode),
+  transformIndexHtml(html) {
+    return html.replace(
+      "connect-src 'self' https://api.frankfurter.dev;",
+      "connect-src 'self' https://api.frankfurter.dev https://speed.cloudflare.com;",
+    )
+  },
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfWorkerPolyfill(), previewArchiveAssets()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    pdfWorkerPolyfill(),
+    previewArchiveAssets(),
+    previewSpeedTestOrigin,
+  ],
   resolve: {
     alias: {
       "@": path.resolve(rootDirectory, "src"),

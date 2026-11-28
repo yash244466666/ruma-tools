@@ -1,11 +1,16 @@
 # Android Tools Implementation Tracker
 
-> Last updated: 2026-11-28 01:33 Asia/Dhaka
+> Last updated: 2026-11-28 22:15 Asia/Dhaka
 > Tracker schema: 1
 > Current milestone: Foundation Complete — ADR 0026 expands the approved version-1 scope to **38 tools**: the 33 of ADR 0025 plus Level & Angle, Compass, Barometer & Altitude, Light Meter, and Vibration Meter. All 38 are implemented with automated evidence green and a current 38-tool emulator, instrumentation, and process-recreation run; the 70 cut tools remain implemented in-tree at lifecycle `removed`; physical-device evidence (#18/#20/#25) and the product-owner release gates (#27–#41) remain open
 > Upstream portfolio commit: `61e54c64edbeffc9487239b6dae399e255c6a71d`
 > Approved public version 1 scope: **38 tools per ADR 0026 (accepted 2026-10-30), which adds five permission-free sensor tools to ADR 0025's 33-tool scope (which expanded ADR 0023's 30 tools; ADR 0023 superseded the 100-tool scope of ADR 0022 and the all-87 clause of ADR 0004); ADR 0021 keeps youtube-downloader excluded. The manifest carries 38 `enabled` entries and 70 `removed` entries whose source, logic, provenance, and tests stay in-tree.**
 > Public release readiness: **NO — foundation only**
+
+### 2026-11-28 — Internet Speed Meter restored for testers (#246)
+
+- Restored both modes of the #247 test build in Tool Atlas under Sharing & utility. APK version 1.1.1 (code 3) includes 68 tester tools. ADR 0034 covers the native diagnostics and tester-only Cloudflare origin. The two camera measurement tools remain available.
+- The meter displays Android receive/send counters while in the foreground. The speed test is user-initiated and bounded to five probes, an 8 MiB download and a 4 MiB upload. All 96 phone/tablet Playwright cases passed, including category navigation, provider identification, results and a fresh session. A separate browser run reached Cloudflare with six GETs and one POST after tapping Start and displayed latency, jitter and throughput. The production bundle contains no speed-test provider origin.
 
 ### 2026-11-28 — Camera measurement tester release (#253)
 
