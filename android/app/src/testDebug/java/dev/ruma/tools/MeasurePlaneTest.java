@@ -34,9 +34,34 @@ public class MeasurePlaneTest {
                 .0001f);
         assertArrayEquals(
                 new float[] {0, .1f, 0},
-                MeasurePlane.height(new float[] {1, .1f, 0}, new float[] {-1, 0, 0}),
+                MeasurePlane.cornerHeight(
+                        Arrays.asList(p(0, 0)), new float[] {1, .1f, 0}, new float[] {-1, 0, 0}),
                 .0001f);
-        assertNull(MeasurePlane.height(new float[] {0, 1, 0}, new float[] {0, -1, 0}));
-        assertNull(MeasurePlane.height(new float[] {1, .1f, .5f}, new float[] {-1, 0, 0}));
+        assertNull(
+                MeasurePlane.cornerHeight(
+                        Arrays.asList(p(0, 0)), new float[] {0, 1, 0}, new float[] {0, -1, 0}));
+        assertNull(
+                MeasurePlane.cornerHeight(
+                        Arrays.asList(p(0, 0)), new float[] {1, .1f, .5f}, new float[] {-1, 0, 0}));
+    }
+
+    @Test
+    public void overheadTopHitUsesFootprintAndRejectsTheFloorBehindIt() {
+        List<float[]> base = MeasurePlane.rectangle(p(0, 0), p(.3f, 0), p(.3f, .2f));
+        assertTrue(MeasurePlane.topHit(base, new float[] {.14f, .1f, .09f}, 1));
+        assertFalse(MeasurePlane.topHit(base, new float[] {.14f, -.1f, .09f}, 1));
+        assertFalse(MeasurePlane.topHit(base, new float[] {.14f, 0, .09f}, 1));
+        assertFalse(MeasurePlane.topHit(base, new float[] {.8f, .1f, .09f}, 1));
+        assertArrayEquals(
+                new float[] {.3f, .1f, .2f},
+                MeasurePlane.cornerHeight(
+                        base, new float[] {.9f, .1f, 1}, new float[] {-.6f, 0, -.8f}),
+                .0001f);
+    }
+
+    @Test
+    public void metricAndImperialUnitsScaleAreaQuadratically() {
+        assertEquals("1 ft", MeasureUnit.FT.format(.3048, false));
+        assertEquals("144 in²", MeasureUnit.IN.format(.3048 * .3048, true));
     }
 }

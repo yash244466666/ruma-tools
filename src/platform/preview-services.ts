@@ -44,8 +44,9 @@ export interface ArMeasurement {
   height?: number
 }
 export const arMeasure = registerPlugin<{
-  start(options: { shape: "rectangle" | "outline" }): Promise<{
+  start(options: { shape: "rectangle" | "outline"; unit: string }): Promise<{
     status: "measured" | "cancelled" | "unavailable" | "denied"
+    unit?: "mm" | "cm" | "m" | "in" | "ft" | "yd"
     result?: ArMeasurement
   }>
 }>("ArMeasure")
