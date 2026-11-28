@@ -115,6 +115,12 @@ export function SettingsScreen({
                 </li>
                 {previewBuild && (
                   <li>
+                    Internet Speed Meter reads device traffic locally. Starting a speed test
+                    transfers test data to speed.cloudflare.com, which receives your IP address.
+                  </li>
+                )}
+                {previewBuild && (
+                  <li>
                     The test APK requests camera, precise GPS or microphone access when you start
                     the corresponding feature. IP Lookup classifies addresses offline. Opening its
                     RIPEstat link sends the selected public address to RIPEstat in your browser.
@@ -128,7 +134,7 @@ export function SettingsScreen({
           <ToolPanel title="Build information">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
               <dt className="text-[var(--text-secondary)]">Version</dt>
-              <dd className="font-mono">1.1</dd>
+              <dd className="font-mono">1.1.1</dd>
               <dt className="text-[var(--text-secondary)]">Platform</dt>
               <dd className="capitalize">{platform}</dd>
               <dt className="text-[var(--text-secondary)]">Manifest</dt>
