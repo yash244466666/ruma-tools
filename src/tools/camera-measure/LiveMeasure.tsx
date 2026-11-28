@@ -3,9 +3,12 @@ import { useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { ToolPanel } from "@/components/ui/ToolPanel"
 import { arMeasure, isAndroidTester, type ArMeasurement } from "@/platform/preview-services"
+import { UnitPicker } from "./MeasureUnit"
+import { defaultUnit, lengthSymbols, type LengthUnit } from "./units"
 import Results from "./Results"
 import type { Shape } from "./geometry"
 export default function LiveMeasure() {
+  const [unit, setUnit] = useState<LengthUnit>(defaultUnit)
   const { browser } = usePlatform()
   const [shape, setShape] = useState<Shape>("rectangle"),
     [result, setResult] = useState<ArMeasurement | null>(null)
@@ -15,8 +18,9 @@ export default function LiveMeasure() {
     setBusy(true)
     setNotice("")
     try {
-      const outcome = await arMeasure.start({ shape })
+      const outcome = await arMeasure.start({ shape, unit })
       if (outcome.status === "measured" && outcome.result) {
+        if (outcome.unit && lengthSymbols.includes(outcome.unit)) setUnit(outcome.unit)
         setResult(outcome.result)
         setNotice("Measurement complete.")
       } else
@@ -38,7 +42,8 @@ export default function LiveMeasure() {
       <div className="grid gap-3">
         <p>
           Move the camera slowly to find a flat surface. Mark three adjacent corners of a rectangle
-          or trace an outline. To measure height, aim at the top directly above the first corner.
+          or trace an outline. For height, aim at the top face. If it has no tracking points, look
+          across a top corner from the side.
         </p>
         <label>
           Base shape
@@ -55,6 +60,7 @@ export default function LiveMeasure() {
             <option value="outline">Custom outline</option>
           </select>
         </label>
+        <UnitPicker unit={unit} onChange={setUnit} />
         {isAndroidTester ? (
           <>
             <p className="text-sm">
@@ -80,7 +86,12 @@ export default function LiveMeasure() {
         )}
         {notice && <p role="status">{notice}</p>}
         {result && (
-          <Results key={JSON.stringify(result)} value={result} measuredHeight={result.height} />
+          <Results
+            key={JSON.stringify(result)}
+            value={result}
+            unit={unit}
+            measuredHeight={result.height}
+          />
         )}
         <a className="text-link" href="#/tool/photo-measure">
           Measure from a photo instead

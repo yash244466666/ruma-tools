@@ -28,6 +28,8 @@ public final class ArMeasureActivity extends Activity {
     private ArMeasureRenderer renderer;
     private Button mark, undo, closeOutline, height, result;
     private TextView status;
+    volatile MeasureUnit unit = MeasureUnit.CM;
+    private Button unitsButton;
     private Session session;
     private boolean installRequested, running, resumed;
 
@@ -38,6 +40,7 @@ public final class ArMeasureActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        unit = MeasureUnit.from(getIntent().getStringExtra("unit"));
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         FrameLayout stage = new FrameLayout(this);
@@ -60,30 +63,49 @@ public final class ArMeasureActivity extends Activity {
                     return true;
                 });
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        root.addView(layout);
+        root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setBackgroundColor(0xd918202d);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("Back", this::finish);
-        top.addView(back);
+        top.addView(button("Back", this::finish));
+        TextView title = new TextView(this);
+        title.setText("Live AR Measure");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(17);
+        title.setGravity(Gravity.CENTER);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        unitsButton = button(unit.symbol, this::chooseUnit);
+        unitsButton.setContentDescription("Measurement unit, " + unit.label);
+        top.addView(unitsButton);
+        header.addView(top);
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(16);
+        status.setPadding(dp(12), dp(2), dp(12), dp(6));
+        status.setGravity(Gravity.CENTER);
         status.setText("Starting AR camera…");
-        status.setPadding(dp(6), 0, dp(6), 0);
-        top.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        layout.addView(top);
-        layout.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        HorizontalScrollView scroller = new HorizontalScrollView(this);
-        LinearLayout controls = new LinearLayout(this);
-        scroller.addView(controls);
-        layout.addView(scroller);
-        mark = action(controls, "Mark point", renderer::markCenter);
-        undo = action(controls, "Undo", renderer::undo);
-        closeOutline = action(controls, "Close outline", renderer::closeOutline);
-        height = action(controls, "Measure height", renderer::heightMode);
-        result = action(controls, "Use result", renderer::finishMeasure);
+        header.addView(status);
+        root.addView(header, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setBackgroundColor(0xd918202d);
+        toolbar.setOrientation(LinearLayout.VERTICAL);
+        toolbar.setGravity(Gravity.CENTER_HORIZONTAL);
+        toolbar.setPadding(dp(8), dp(2), dp(8), dp(6));
+        LinearLayout secondary = new LinearLayout(this);
+        secondary.setGravity(Gravity.CENTER);
+        toolbar.addView(secondary);
+        undo = action(secondary, "Undo", renderer::undo);
+        closeOutline = action(secondary, "Close outline", renderer::closeOutline);
+        height = action(secondary, "Measure height", renderer::heightMode);
+        mark = action(toolbar, "Mark point", renderer::markCenter);
+        result = action(toolbar, "Use result", renderer::finishMeasure);
+        for (Button primary : new Button[] {mark, result}) {
+            primary.setMinWidth(dp(160));
+            primary.setMinHeight(dp(56));
+        }
+        root.addView(toolbar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         for (Button b : new Button[] {undo, closeOutline, height, result})
             b.setVisibility(View.GONE);
         mark.setEnabled(false);
@@ -97,6 +119,26 @@ public final class ArMeasureActivity extends Activity {
                     return insets;
                 });
         setContentView(root);
+    }
+
+    private void chooseUnit() {
+        MeasureUnit[] values = MeasureUnit.values();
+        String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++)
+            labels[i] = values[i].label + " (" + values[i].symbol + ")";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Measurement unit")
+                .setSingleChoiceItems(
+                        labels,
+                        unit.ordinal(),
+                        (dialog, index) -> {
+                            unit = values[index];
+                            unitsButton.setText(unit.symbol);
+                            unitsButton.setContentDescription("Measurement unit, " + unit.label);
+                            dialog.dismiss();
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private Button button(String label, Runnable action) {
@@ -154,6 +196,9 @@ public final class ArMeasureActivity extends Activity {
                                                         Config.PlaneFindingMode
                                                                 .HORIZONTAL_AND_VERTICAL);
                                                 config.setFocusMode(Config.FocusMode.AUTO);
+                                                if (session.isDepthModeSupported(
+                                                        Config.DepthMode.AUTOMATIC))
+                                                    config.setDepthMode(Config.DepthMode.AUTOMATIC);
                                                 session.configure(config);
                                                 startSession();
                                             } catch (UnavailableException | RuntimeException e) {
@@ -198,7 +243,7 @@ public final class ArMeasureActivity extends Activity {
 
     void measured(double area, double length, double width, double heightCm) {
         if (isFinishing()) return;
-        Intent answer = new Intent().putExtra("area", area);
+        Intent answer = new Intent().putExtra("area", area).putExtra("unit", unit.symbol);
         if (length > 0) answer.putExtra("length", length);
         if (width > 0) answer.putExtra("width", width);
         if (heightCm > 0) answer.putExtra("height", heightCm);
@@ -209,7 +254,9 @@ public final class ArMeasureActivity extends Activity {
     void display(
             String text,
             List<float[]> points,
+            List<float[]> guides,
             boolean valid,
+            boolean tracking,
             boolean hasPoints,
             boolean polygon,
             boolean done,
@@ -220,9 +267,12 @@ public final class ArMeasureActivity extends Activity {
                     if (!text.contentEquals(status.getText())) status.setText(text);
                     overlay.points = points;
                     overlay.valid = valid;
+                    overlay.guides = guides;
                     overlay.invalidate();
                     mark.setVisibility(!done || measuringHeight ? View.VISIBLE : View.GONE);
-                    mark.setEnabled(valid);
+                    mark.setEnabled(tracking);
+                    mark.setText(measuringHeight ? "Mark height" : "Mark point");
+                    undo.setText(measuringHeight ? "Back to base" : "Undo");
                     undo.setVisibility(hasPoints ? View.VISIBLE : View.GONE);
                     closeOutline.setVisibility(polygon ? View.VISIBLE : View.GONE);
                     height.setVisibility(done && !measuringHeight ? View.VISIBLE : View.GONE);
@@ -232,6 +282,9 @@ public final class ArMeasureActivity extends Activity {
 
     private final class Overlay extends View {
         List<float[]> points = Collections.emptyList();
+        List<float[]> guides = Collections.emptyList();
+        private final android.graphics.DashPathEffect dashed =
+                new android.graphics.DashPathEffect(new float[] {dp(5), dp(4)}, 0);
         private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
         boolean valid;
 
@@ -253,6 +306,14 @@ public final class ArMeasureActivity extends Activity {
             canvas.drawCircle(x, y, dp(8), pen);
             pen.setColor(valid ? 0xff76fff3 : Color.WHITE);
             canvas.drawCircle(x, y, dp(5), pen);
+            pen.setStrokeWidth(dp(2));
+            pen.setColor(Color.WHITE);
+            pen.setPathEffect(dashed);
+            for (int i = 0; i + 1 < guides.size(); i += 2) {
+                float[] foot = guides.get(i), upper = guides.get(i + 1);
+                canvas.drawLine(foot[0], foot[1], upper[0], upper[1], pen);
+            }
+            pen.setPathEffect(null);
             float[] previous = null;
             for (float[] point : points) {
                 if (point != null) {

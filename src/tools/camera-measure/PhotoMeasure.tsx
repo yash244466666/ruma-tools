@@ -2,19 +2,24 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { MeasurementPhoto } from "@/tools/photo-studio/PhotoStudio"
 import { distance, measure, type Point, type Shape } from "./geometry"
+import { Ruler, ScanLine } from "lucide-react"
+import { UnitPicker, useLengthInput } from "./MeasureUnit"
+import { defaultUnit, type LengthUnit } from "./units"
 import Results from "./Results"
 
 function Editor({ image }: { image: HTMLCanvasElement }) {
   const [shape, setShape] = useState<Shape>("rectangle"),
     [marks, setMarks] = useState<Point[]>([])
-  const [reference, setReference] = useState("10"),
-    [closed, setClosed] = useState(false)
+  const [unit, setUnit] = useState<LengthUnit>(defaultUnit)
+  const reference = useLengthInput(10, unit)
+  const [closed, setClosed] = useState(false)
   const [cursor, setCursor] = useState({ x: 50, y: 50 }),
     [message, setMessage] = useState("")
+  const [precision, setPrecision] = useState(false)
   const view = useRef<HTMLCanvasElement>(null)
   const base = marks.slice(2),
     refPixels = marks.length >= 2 ? distance(marks[0]!, marks[1]!) : 0
-  const scale = Number(reference) / refPixels
+  const scale = reference.cm / refPixels
   const result = closed ? measure(base, scale, shape) : null
   const prompt =
     marks.length === 0
@@ -37,7 +42,7 @@ function Editor({ image }: { image: HTMLCanvasElement }) {
       setMessage("Choose ruler ticks farther apart.")
       return
     }
-    if (marks.length >= 2 && !(Number(reference) > 0 && Number.isFinite(scale))) {
+    if (marks.length >= 2 && !(reference.cm > 0 && Number.isFinite(scale))) {
       setMessage("Enter a positive distance between ruler ticks.")
       return
     }
@@ -79,6 +84,12 @@ function Editor({ image }: { image: HTMLCanvasElement }) {
       ctx.beginPath()
       ctx.arc(p.x, p.y, 4 * unit, 0, Math.PI * 2)
       ctx.fill()
+      ctx.font = "bold " + 14 * unit + "px sans-serif"
+      ctx.fillText(
+        i < 2 ? ["A", "B"][i]! : String(i - 1),
+        Math.max(2, Math.min(image.width - 17 * unit, p.x + 7 * unit)),
+        Math.max(15 * unit, p.y - 6 * unit),
+      )
     }
     if (closed) {
       const last = marks.at(-1)!,
@@ -88,51 +99,91 @@ function Editor({ image }: { image: HTMLCanvasElement }) {
       ctx.lineTo(first.x, first.y)
       ctx.stroke()
     }
-  }, [image, marks, closed])
+    if (precision && !closed) {
+      const x = (cursor.x * image.width) / 100,
+        y = (cursor.y * image.height) / 100
+      ctx.beginPath()
+      ctx.strokeStyle = "white"
+      ctx.moveTo(x - unit * 10, y)
+      ctx.lineTo(x + unit * 10, y)
+      ctx.moveTo(x, y - unit * 10)
+      ctx.lineTo(x, y + unit * 10)
+      ctx.stroke()
+    }
+  }, [image, marks, closed, precision, cursor])
   return (
     <div className="grid gap-3">
-      <label>
-        Base shape
-        <select
-          className="app-input"
-          value={shape}
-          onChange={(e) => {
-            setShape(e.target.value as Shape)
-            setMarks(marks.slice(0, 2))
-            setClosed(false)
-            setMessage("")
+      <div className="grid grid-cols-2 gap-3">
+        <UnitPicker unit={unit} onChange={setUnit} />
+        <label>
+          Base shape
+          <select
+            className="app-input"
+            value={shape}
+            onChange={(e) => {
+              setShape(e.target.value as Shape)
+              setMarks(marks.slice(0, 2))
+              setClosed(false)
+              setMessage("")
+            }}
+          >
+            <option value="rectangle">Rectangle</option>
+            <option value="outline">Custom outline</option>
+          </select>
+        </label>
+        <label className="col-span-2">
+          Distance between ruler ticks ({unit})
+          <input
+            className="app-input"
+            type="number"
+            min="0"
+            step="any"
+            value={reference.text}
+            onChange={(e) => reference.setText(e.target.value)}
+          />
+        </label>
+      </div>
+      <div
+        className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3"
+        aria-live="polite"
+      >
+        <h3 className="flex items-center gap-2 font-semibold">
+          {marks.length < 2 ? (
+            <>
+              <Ruler size={20} aria-hidden="true" /> Set the scale
+            </>
+          ) : (
+            <>
+              <ScanLine size={20} aria-hidden="true" />{" "}
+              {closed ? "Outline complete" : "Trace the object"}
+            </>
+          )}
+        </h3>
+        {!closed && (
+          <p>
+            <span>{prompt}</span>{" "}
+            {marks.length < 2
+              ? "Tap the matching tick on the photo."
+              : "Tap a corner on the photo."}
+          </p>
+        )}
+      </div>
+      <div className="grid place-items-center overflow-hidden rounded-xl bg-[var(--surface-raised)]">
+        <canvas
+          ref={view}
+          aria-label="Mark points on the photo"
+          className="block max-h-[52vh] max-w-full cursor-crosshair rounded-lg"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            add({
+              x: ((e.clientX - r.left) * image.width) / r.width,
+              y: ((e.clientY - r.top) * image.height) / r.height,
+            })
           }}
-        >
-          <option value="rectangle">Rectangle</option>
-          <option value="outline">Custom outline</option>
-        </select>
-      </label>
-      <label>
-        Distance between ruler ticks (cm)
-        <input
-          className="app-input"
-          type="number"
-          min="0"
-          step="any"
-          value={reference}
-          onChange={(e) => setReference(e.target.value)}
         />
-      </label>
-      <p aria-live="polite">{prompt}</p>
-      <canvas
-        ref={view}
-        aria-label="Mark points on the photo"
-        className="max-w-full h-auto justify-self-start rounded-lg"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          add({
-            x: ((e.clientX - r.left) * image.width) / r.width,
-            y: ((e.clientY - r.top) * image.height) / r.height,
-          })
-        }}
-      />
+      </div>
       {!closed && (
-        <details>
+        <details onToggle={(e) => setPrecision(e.currentTarget.open)}>
           <summary className="min-h-12 cursor-pointer">Position a point with controls</summary>
           {(["x", "y"] as const).map((axis) => (
             <label key={axis}>
@@ -154,6 +205,7 @@ function Editor({ image }: { image: HTMLCanvasElement }) {
             </label>
           ))}
           <Button
+            fullWidth
             onClick={() =>
               add({ x: (cursor.x * image.width) / 100, y: (cursor.y * image.height) / 100 })
             }
@@ -205,18 +257,10 @@ function Editor({ image }: { image: HTMLCanvasElement }) {
       </div>
       {message && <p role="alert">{message}</p>}
       {closed && !result && <p role="alert">Enter a positive ruler distance to see the result.</p>}
-      {result && <Results value={result} />}
+      {result && <Results value={result} unit={unit} />}
     </div>
   )
 }
 export default function PhotoMeasure() {
-  return (
-    <div className="grid gap-3">
-      <p>
-        Place a ruler beside the object on the same flat surface. Take a photo from directly above,
-        or choose one taken straight on.
-      </p>
-      <MeasurementPhoto render={(image) => <Editor image={image} />} />
-    </div>
-  )
+  return <MeasurementPhoto render={(image) => <Editor image={image} />} />
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Camera, Image as ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/Button"
 import { ToolPanel } from "@/components/ui/ToolPanel"
 import { usePlatform } from "@/platform/platform-context"
@@ -297,9 +298,36 @@ function Studio({
   return (
     <ToolPanel>
       <div className="grid gap-3">
-        <Button disabled={busy || live || pending} onClick={() => void run(() => pick())}>
-          {first ? "Choose another photo" : "Choose photo"}
-        </Button>
+        {mode === "measure" && !first && !live && (
+          <div className="grid gap-1">
+            <h2 className="text-lg font-semibold">Photograph the reference</h2>
+            <p>
+              Place a ruler beside the object on the same surface. Take the photo straight on so the
+              scale and all corners are visible.
+            </p>
+          </div>
+        )}
+        <div
+          className={
+            mode === "measure" && !live
+              ? "grid grid-cols-1 gap-2 min-[340px]:grid-cols-2"
+              : "contents"
+          }
+        >
+          <Button
+            variant={mode === "measure" ? "secondary" : "primary"}
+            disabled={busy || live || pending}
+            onClick={() => void run(() => pick())}
+          >
+            {mode === "measure" && <ImageIcon size={18} aria-hidden="true" />}{" "}
+            {first ? "Choose another photo" : "Choose photo"}
+          </Button>
+          {mode === "measure" && !live && (
+            <Button disabled={pending || busy} onClick={() => void camera()}>
+              <Camera size={18} aria-hidden="true" /> Open camera
+            </Button>
+          )}
+        </div>
         {supportsCamera && (
           <>
             <div className={live ? "relative overflow-hidden" : "hidden"}>
@@ -312,9 +340,11 @@ function Studio({
               />
               {live && mode === "overlay" && first && <Reference canvas={first} opacity={alpha} />}
             </div>
-            <Button disabled={pending || busy} onClick={() => (live ? freeze() : void camera())}>
-              {live ? "Freeze view" : "Open camera"}
-            </Button>
+            {(mode !== "measure" || live) && (
+              <Button disabled={pending || busy} onClick={() => (live ? freeze() : void camera())}>
+                {live ? "Freeze view" : "Open camera"}
+              </Button>
+            )}
             {(live || pending) && (
               <Button variant="secondary" onClick={() => controller.current?.abort()}>
                 Close camera

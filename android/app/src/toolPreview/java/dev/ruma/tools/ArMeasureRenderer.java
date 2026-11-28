@@ -10,7 +10,6 @@ import com.google.ar.core.exceptions.CameraNotAvailableException;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -27,7 +26,7 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
     private Anchor anchor;
     private volatile Session session;
     private boolean closed, heightMode, pendingMark, failed;
-    private Float measuredHeight;
+    private float[] measuredHeight;
     private float tapX, tapY;
     private int width, height, rotation = -1;
     private long lastUI, messageUntil;
@@ -89,15 +88,17 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
     void heightMode() {
         if (closed) {
             heightMode = true;
-            measuredHeight = null;
         }
     }
 
     void undo() {
         pendingMark = false;
         messageUntil = 0;
-        if (heightMode || measuredHeight != null) {
+        if (heightMode) {
             heightMode = false;
+            return;
+        }
+        if (measuredHeight != null) {
             measuredHeight = null;
             return;
         }
@@ -129,18 +130,24 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
         double area = MeasurePlane.area(base) * 10000;
         double length = outline ? 0 : MeasurePlane.distance(base.get(0), base.get(1)) * 100;
         double widthCm = outline ? 0 : MeasurePlane.distance(base.get(1), base.get(2)) * 100;
-        double heightCm = measuredHeight == null ? 0 : Math.abs(measuredHeight) * 100;
+        double heightCm = measuredHeight == null ? 0 : Math.abs(measuredHeight[1]) * 100;
         owner.runOnUiThread(() -> owner.measured(area, length, widthCm, heightCm));
     }
 
+    private boolean isSurface(HitResult hit) {
+        Trackable track = hit.getTrackable();
+        if (track.getTrackingState() != TrackingState.TRACKING || hit.getDistance() > 8)
+            return false;
+        if (track instanceof Plane) return ((Plane) track).isPoseInPolygon(hit.getHitPose());
+        if (track instanceof DepthPoint) return true;
+        return track instanceof Point
+                && ((Point) track).getOrientationMode()
+                        == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL;
+    }
+
     private HitResult surfaceHit(Frame frame, float x, float y) {
-        for (HitResult hit : frame.hitTest(x, y)) {
-            if (hit.getTrackable() instanceof Plane) {
-                Plane p = (Plane) hit.getTrackable();
-                if (p.getTrackingState() == TrackingState.TRACKING
-                        && p.isPoseInPolygon(hit.getHitPose())) return hit;
-            }
-        }
+        // ARCore orders hits by distance. Prefer the foreground object to a wall behind it.
+        for (HitResult hit : frame.hitTest(x, y)) if (isSurface(hit)) return hit;
         return null;
     }
 
@@ -156,14 +163,23 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
         return new float[] {result[0] / result[3], result[1] / result[3], result[2] / result[3]};
     }
 
-    private float[] aim(float x, float y, Pose localFromWorld) {
+    private float[] aim(Frame frame, float x, float y, Pose localFromWorld) {
         float[] origin = localFromWorld.transformPoint(unproject(x, y, -1));
         float[] far = localFromWorld.transformPoint(unproject(x, y, 1));
         float dx = far[0] - origin[0], dy = far[1] - origin[1], dz = far[2] - origin[2];
         float norm = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (!(norm > 0)) return null;
         float[] ray = {dx / norm, dy / norm, dz / norm};
-        return heightMode ? MeasurePlane.height(origin, ray) : MeasurePlane.footprint(origin, ray);
+        if (!heightMode) return MeasurePlane.footprint(origin, ray);
+        List<float[]> base = boundary();
+        for (HitResult hit : frame.hitTest(x, y)) {
+            if (!isSurface(hit)) continue;
+            float[] normal = hit.getHitPose().rotateVector(new float[] {0, 1, 0});
+            if (Math.abs(localFromWorld.rotateVector(normal)[1]) < .8) continue;
+            float[] local = localFromWorld.transformPoint(hit.getHitPose().getTranslation());
+            if (MeasurePlane.topHit(base, local, origin[1])) return local;
+        }
+        return MeasurePlane.cornerHeight(base, origin, ray);
     }
 
     private void add(Frame frame, float x, float y) {
@@ -173,27 +189,22 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
                 warn("Move slowly until the camera finds a flat surface.");
                 return;
             }
-            Plane plane = (Plane) hit.getTrackable();
-            Pose base =
-                    new Pose(
-                            hit.getHitPose().getTranslation(),
-                            plane.getCenterPose().getRotationQuaternion());
-            anchor = plane.createAnchor(base);
+            anchor = hit.createAnchor();
             points.add(new float[3]);
             messageUntil = 0;
             return;
         }
         if (closed && !heightMode) return;
-        float[] point = aim(x, y, anchor.getPose().inverse());
+        float[] point = aim(frame, x, y, anchor.getPose().inverse());
         if (point == null) {
             warn(
                     heightMode
-                            ? "Aim at the top above corner 1 from the side."
+                            ? "Aim at the top face, or line up over a marked corner from the side."
                             : "Aim back at the base surface.");
             return;
         }
         if (heightMode) {
-            measuredHeight = point[1];
+            measuredHeight = point;
             heightMode = false;
             messageUntil = 0;
             return;
@@ -260,15 +271,29 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
         }
     }
 
-    private static String cm(double metres) {
-        return String.format(Locale.getDefault(), "%.1f cm", metres * 100);
+    private String length(double metres) {
+        return owner.unit.format(metres, false);
+    }
+
+    private String trackingAdvice(Camera camera) {
+        switch (camera.getTrackingFailureReason()) {
+            case INSUFFICIENT_LIGHT:
+                return "Add light and move the camera slowly.";
+            case EXCESSIVE_MOTION:
+                return "Hold steady, then move slowly sideways.";
+            case INSUFFICIENT_FEATURES:
+                return "Scan a patterned edge beside the object.";
+            default:
+                return "Move slowly sideways over a textured surface to start tracking.";
+        }
     }
 
     private void display(Frame frame, boolean tracking, long now) {
         List<float[]> screenPoints = new ArrayList<>();
+        List<float[]> heightGuides = new ArrayList<>();
         String prompt;
         boolean validAim = false;
-        if (!tracking) prompt = "Tracking paused. Move slowly over a well-lit, textured surface.";
+        if (!tracking) prompt = trackingAdvice(frame.getCamera());
         else if (anchor == null) {
             validAim = surfaceHit(frame, width / 2f, height / 2f) != null;
             prompt =
@@ -279,24 +304,38 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
             Pose pose = anchor.getPose();
             List<float[]> base = boundary();
             for (float[] p : base) screenPoints.add(screen(pose, p));
-            float[] target = aim(width / 2f, height / 2f, pose.inverse());
+            float[] target = aim(frame, width / 2f, height / 2f, pose.inverse());
             validAim = target != null;
             if (heightMode) {
-                prompt = "Aim at the top directly above corner 1. Move to the side.";
-                if (target != null) prompt += "  " + cm(Math.abs(target[1]));
-            } else if (closed) {
+                float guideLength =
+                        (float) Math.max(.08, Math.min(1, Math.sqrt(MeasurePlane.area(base))));
+                float[] cameraLocal =
+                        pose.inverse().transformPoint(frame.getCamera().getPose().getTranslation());
+                guideLength = Math.copySign(guideLength, cameraLocal[1]);
+                for (float[] corner : base) {
+                    float[] foot = screen(pose, corner),
+                            upper = screen(pose, new float[] {corner[0], guideLength, corner[2]});
+                    if (foot != null && upper != null) {
+                        heightGuides.add(foot);
+                        heightGuides.add(upper);
+                    }
+                }
                 prompt =
-                        String.format(
-                                Locale.getDefault(),
-                                "Base area %.1f cm²",
-                                MeasurePlane.area(base) * 10000);
+                        target == null
+                                ? "Aim at the top face, or sight along a marked corner from the"
+                                        + " side."
+                                : "Mark the height.";
+                if (target != null) prompt += "  " + length(Math.abs(target[1]));
+            } else if (closed) {
+                prompt = "Base area " + owner.unit.format(MeasurePlane.area(base), true);
                 if (!outline)
                     prompt +=
                             " · "
-                                    + cm(MeasurePlane.distance(base.get(0), base.get(1)))
+                                    + length(MeasurePlane.distance(base.get(0), base.get(1)))
                                     + " × "
-                                    + cm(MeasurePlane.distance(base.get(1), base.get(2)));
-                if (measuredHeight != null) prompt += " · Height " + cm(Math.abs(measuredHeight));
+                                    + length(MeasurePlane.distance(base.get(1), base.get(2)));
+                if (measuredHeight != null)
+                    prompt += " · Height " + length(Math.abs(measuredHeight[1]));
             } else {
                 prompt =
                         points.size() == 1
@@ -313,14 +352,17 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
                         target = preview.get(2);
                     }
                     screenPoints.add(screen(pose, target));
-                    prompt += "  " + cm(live);
+                    prompt += "  " + length(live);
                 }
             }
             if (closed) {
                 screenPoints.add(screenPoints.get(0));
-                if (heightMode && target != null) screenPoints.add(screen(pose, target));
-                else if (measuredHeight != null)
-                    screenPoints.add(screen(pose, new float[] {0, measuredHeight, 0}));
+                float[] top = heightMode ? target : measuredHeight;
+                if (top != null) {
+                    screenPoints.add(null);
+                    screenPoints.add(screen(pose, new float[] {top[0], 0, top[2]}));
+                    screenPoints.add(screen(pose, top));
+                }
             }
         }
         String text = now < messageUntil ? message : prompt;
@@ -328,7 +370,9 @@ final class ArMeasureRenderer implements GLSurfaceView.Renderer {
         owner.display(
                 text,
                 screenPoints,
+                heightGuides,
                 place,
+                tracking,
                 !points.isEmpty(),
                 outline && !closed && points.size() >= 3,
                 closed,
