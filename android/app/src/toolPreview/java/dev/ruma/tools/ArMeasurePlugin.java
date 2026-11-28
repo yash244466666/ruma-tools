@@ -45,6 +45,7 @@ public class ArMeasurePlugin extends Plugin {
             return;
         }
         Intent intent = new Intent(getActivity(), ArMeasureActivity.class);
+        intent.putExtra("unit", MeasureUnit.from(call.getString("unit", "cm")).symbol);
         intent.putExtra("outline", "outline".equals(call.getString("shape")));
         getActivity().runOnUiThread(() -> startActivityForResult(call, intent, "finished"));
     }
@@ -68,6 +69,7 @@ public class ArMeasurePlugin extends Plugin {
         JSObject output = new JSObject();
         output.put("status", "measured");
         output.put("result", result);
+        output.put("unit", MeasureUnit.from(data.getStringExtra("unit")).symbol);
         call.resolve(output);
     }
 

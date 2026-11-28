@@ -70,21 +70,53 @@ final class MeasurePlane {
         return new float[] {origin[0] + t * ray[0], 0, origin[2] + t * ray[2]};
     }
 
-    /**
-     * Closest point between the view ray and the base corner's normal. Reject ill-conditioned
-     * views.
-     */
-    static float[] height(float[] origin, float[] ray) {
+    /** A top hit must project inside the measured footprint, on the camera side of the base. */
+    static boolean topHit(List<float[]> base, float[] hit, float cameraY) {
+        if (!Float.isFinite(hit[1])
+                || hit[1] * cameraY <= 0
+                || Math.abs(hit[1]) < .005
+                || Math.abs(hit[1]) > 8) return false;
+        boolean inside = false;
+        for (int i = 0, j = base.size() - 1; i < base.size(); j = i++) {
+            float[] a = base.get(i), b = base.get(j);
+            double dx = b[0] - a[0], dz = b[2] - a[2], length2 = dx * dx + dz * dz;
+            if (length2 > 0) {
+                double t =
+                        Math.max(
+                                0,
+                                Math.min(
+                                        1,
+                                        ((hit[0] - a[0]) * dx + (hit[2] - a[2]) * dz) / length2));
+                if (Math.hypot(hit[0] - a[0] - t * dx, hit[2] - a[2] - t * dz) < .012) return true;
+            }
+            if ((a[2] > hit[2]) != (b[2] > hit[2]) && hit[0] < a[0] + (hit[2] - a[2]) * dx / dz)
+                inside = !inside;
+        }
+        return inside;
+    }
+
+    /** Fit the sight line to a normal through the closest aligned base corner. */
+    static float[] cornerHeight(List<float[]> base, float[] origin, float[] ray) {
         double horizontal = ray[0] * ray[0] + ray[2] * ray[2];
-        if (horizontal < 0.03) return null;
-        double t = -(origin[0] * ray[0] + origin[2] * ray[2]) / horizontal;
-        double gap = Math.hypot(origin[0] + t * ray[0], origin[2] + t * ray[2]);
-        double y = origin[1] + t * ray[1];
-        if (t < 0.05
-                || t > 8
-                || Math.abs(y) < 0.005
-                || Math.abs(y) > 8
-                || gap > Math.max(0.015, t * 0.025)) return null;
-        return new float[] {0, (float) y, 0};
+        if (horizontal < .03) return null;
+        double bestAngle = Double.POSITIVE_INFINITY;
+        float[] best = null;
+        for (float[] corner : base) {
+            double x = origin[0] - corner[0], z = origin[2] - corner[2];
+            double t = -(x * ray[0] + z * ray[2]) / horizontal;
+            if (t < .05 || t > 8) continue;
+            double gap = Math.hypot(x + t * ray[0], z + t * ray[2]);
+            double y = origin[1] + t * ray[1];
+            if (y * origin[1] <= 0
+                    || Math.abs(y) < .005
+                    || Math.abs(y) > 8
+                    || gap > Math.max(.015, t * .035)) continue;
+            double angle = gap / t;
+            if (angle < bestAngle) {
+                bestAngle = angle;
+                best = new float[] {corner[0], (float) y, corner[2]};
+            }
+        }
+        return best;
     }
 }
